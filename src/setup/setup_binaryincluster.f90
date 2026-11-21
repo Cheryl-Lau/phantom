@@ -14,6 +14,7 @@ module setup
 ! :Owner: Cheryl Lau
 !
 ! :Runtime parameters:
+!   - BE_sphere        : *option to create a Bonnor-Ebert sphere*
 !   - totmass_req      : *mass of sphere in solarm*
 !   - pmass            : *particle mass resolution in solarm*
 !   - r_sphere         : *radius of sphere in pc*
@@ -32,13 +33,16 @@ module setup
 
  private
  integer :: nptmass_clust
+ integer :: iBEparam
  real    :: totmass_req,pmass,r_sphere
  real    :: mach,angvel_cgs,cs_cgs
+ logical :: BE_sphere
  logical :: binary_cen_sink,pin_cen_sink,make_sinks
  logical :: isotherm,barotropic   ! if both false, adiabatic
  logical :: add_yso_heating
 
  integer :: iseed = -123456
+ real    :: BErho_cen,BErad_phys,BErad_norm,BEmass,BEfac
 
 contains
 
@@ -50,11 +54,11 @@ contains
 subroutine setpart(id,npart,npartoftype,xyzh,massoftype,vxyzu,polyk,gamma,hfact,time,fileprefix)
  use physcon,      only:pi,solarm,pc,au,kboltz,mass_proton_cgs,gg,years 
  use dim,          only:maxvxyzu
+ use units,        only:set_units,select_unit,utime,umass,udist,unit_density,unit_velocity,unit_ergg,unit_pressure
  use setup_params, only:rhozero,npart_total
  use io,           only:master,fatal,iverbose
  use spherical,    only:set_sphere
  use prompting,    only:prompt
- use units,        only:set_units,select_unit,utime,udist,unit_density,unit_velocity,unit_ergg,unit_pressure
  use eos,          only:ieos,gmw,equationofstate,temperature_coef,incl_yso_heating
  use part,         only:set_particle_type,igas,nptmass,xyzmh_ptmass,vxyz_ptmass,rhoh
  use timestep,     only:dtmax,tmax,nout,dtwallmax
@@ -69,6 +73,7 @@ subroutine setpart(id,npart,npartoftype,xyzh,massoftype,vxyzu,polyk,gamma,hfact,
  use velfield,     only:set_velfield_from_cubes
  use datafiles,    only:find_phantom_datafile
  use random,       only:ran2
+ use rho_profile,  only:rho_bonnorebert
  integer,           intent(in)    :: id
  integer,           intent(inout) :: npart
  integer,           intent(out)   :: npartoftype(:)
@@ -82,6 +87,8 @@ subroutine setpart(id,npart,npartoftype,xyzh,massoftype,vxyzu,polyk,gamma,hfact,
  character(len=20), parameter     :: filevy = 'cube_v2.dat'
  character(len=20), parameter     :: filevz = 'cube_v3.dat'
  integer :: ierr,npart_req,i,isink,io_file
+ integer :: iBE,iBElast
+ real    :: edge_density 
  real    :: cs,angvel,totmass,t_ff,psep,rmsmach,v2i,turbfac,turbboxsize,temp,u
  real    :: tempi,ponrhoi,xi,yi,zi,ri(3),r2i,vxi,vyi,vzi,vi(3),rhoi,eni,spsoundi
  real    :: sep,mbinary,angmom,h_acc0
@@ -91,21 +98,23 @@ subroutine setpart(id,npart,npartoftype,xyzh,massoftype,vxyzu,polyk,gamma,hfact,
  real    :: vradi(3),vradxi,vradyi,vradzi,vroti(3),vrotxi,vrotyi,vrotzi
  real    :: tan_vec(3),tan_uvec(3),tan2i,vtan
  real    :: rcol,r2col,colmass,colsigma,q_toomre
+ real    :: central_density
+ real, allocatable  :: rtab(:),rhotab(:)
  logical :: setexists,inexists
  character(len=120) :: filex,filey,filez
  character(len=100) :: filein,fileset,cwd
-
 
 
  !--Set units
  call set_units(dist=pc,mass=solarm,G=1.)
 
  !--Default values for the input params 
- totmass_req      = 200.0          ! total mass of gaseous sphere in Msun
+ BE_sphere        = .true. 
+ totmass_req      = 900.0        ! total mass of gaseous sphere in Msun
  pmass            = 1d-3         ! particle mass in Msun
- r_sphere         = 0.15         ! radius of sphere in pc
- mach             = 12.           ! turbulence mach number
- angvel_cgs       = 2.5d-13       ! sphere rotation angular velocity in rad/s
+ r_sphere         = 0.5          ! radius of sphere in pc
+ mach             = 5.           ! turbulence mach number
+ angvel_cgs       = 2.5d-13      ! sphere rotation angular velocity in rad/s
  cs_cgs           = 1.86d4       ! sound speed in sphere in cm/s; 1.86e4 for 10 K, assuming mu = 2.381 & gamma = 1
  nptmass_clust    = 0            ! initial number of sinks in the cluster
  binary_cen_sink  = .false.      ! option to set the central sink as a binary
@@ -113,7 +122,7 @@ subroutine setpart(id,npart,npartoftype,xyzh,massoftype,vxyzu,polyk,gamma,hfact,
  make_sinks       = .true.       ! option to create sinks dynamically
  isotherm         = .false. 
  barotropic       = .true. 
- add_yso_heating  = .false. 
+ add_yso_heating  = .true. 
 
  !--Check for existence of the .in and .setup files
  filein = trim(fileprefix)//'.in'
@@ -153,8 +162,22 @@ subroutine setpart(id,npart,npartoftype,xyzh,massoftype,vxyzu,polyk,gamma,hfact,
  !--Organise the particles into a spherical shape (Sets the initial xyzh)
  npart_req = nint(totmass_req/pmass)
  if (npart_req > size(xyzh(1,:))) call fatal('setup_binaryincluster','npart_req exceeded limit')
- call set_sphere('closepacked',id,master,0.,r_sphere,psep,hfact_default,npart,xyzh,nptot=npart_total, &
-                 exactN=.true.,np_requested=npart_req,mask=i_belong)
+ if (BE_sphere) then
+    iBE = 8192
+    allocate(rtab(iBE),rhotab(iBE))
+    call rho_bonnorebert(iBEparam,BErho_cen,edge_density,BErad_phys,BErad_norm,BEmass,BEfac,cs, &
+                         iBE,iBElast,rtab,rhotab,ierr)
+    central_density = BErho_cen
+    r_sphere        = BErad_phys
+    call set_sphere('closepacked',id,master,0.,r_sphere,psep,hfact_default,npart,xyzh, &
+                    rhotab=rhotab(1:iBElast),rtab=rtab(1:iBElast),nptot=npart_total, &
+                    exactN=.true.,np_requested=npart_req,mask=i_belong)
+    deallocate(rtab,rhotab)
+ else 
+    call set_sphere('closepacked',id,master,0.,r_sphere,psep,hfact_default,npart,xyzh, &
+                    nptot=npart_total, &
+                    exactN=.true.,np_requested=npart_req,mask=i_belong)
+ endif 
 
  !--Set particle properties
  npartoftype(:) = 0
@@ -315,20 +338,20 @@ endif
 
  !--Set options for input file, if .in file does not exist
  if (.not.inexists) then
-    tmax      = t_ff + (3e+5*years)/utime   ! Miyawaki+ 2026; beyond which dispersed by stellar rad
+    tmax      = 1.5*t_ff   ! Miyawaki+ 2026; beyond which dispersed by stellar rad
     dtmax     = 1.d-4*t_ff
-    nout      = 100
+    nout      = 10
     nfulldump = 1
     nmaxdumps = 1000
     dtwallmax = -1   ! s
     iverbose  = 1
 
-    iexternalforce = 17  ! cluster potential
+    iexternalforce = 0  ! cluster potential 17
 
     !-- Dynamically create new sinks during runtime (allow star formation)
     if (make_sinks) then 
        icreate_sinks    = 1
-       rho_crit_cgs     = 1.d-12 
+       rho_crit_cgs     = 1.d-5   !1e-12
        rho_crit         = rho_crit_cgs/unit_density
        h_acc            = 2.d0*hfact_default*(pmass/rho_crit)**(1.d0/3.d0)
        r_crit           = 2.0001d0*h_acc
@@ -354,7 +377,7 @@ endif
  ekin_tan  = 0. 
  ekin_rot  = 0. 
  ekin_oprot = 0. 
- rcol      = 0.02
+ rcol      = 0.3
  r2col     = rcol*rcol 
  colmass   = 0. 
 
@@ -445,8 +468,13 @@ end subroutine gen_random_mass
 !
 !----------------------------------------------------------------
 subroutine get_input_from_prompts()
- use prompting, only:prompt
+ use prompting,   only:prompt
+ use physcon,     only:au,solarm
+ use units,       only:umass,udist
+ use rho_profile, only:prompt_BEparameters
 
+ call prompt('Do you wish to set up a BE sphere',BE_sphere)
+ call prompt_BEparameters(iBEparam,BErho_cen,BErad_phys,BErad_norm,BEmass,BEfac,umass,udist,au,solarm)
  call prompt('Enter the requested mass of the sphere (in Msun)',totmass_req)
  call prompt('Enter the particle mass (in Msun)',pmass)
  call prompt('Enter the radius of the sphere (in pc)',r_sphere)
@@ -479,6 +507,7 @@ subroutine write_setupfile(filename)
  open(unit=iunit,file=filename,status='replace',form='formatted')
 
  write(iunit,"(a)") '# input file for binary-in-cluster setup routines'
+ call write_inopt(BE_sphere,'BE_sphere','set up BE sphere',iunit)
  call write_inopt(totmass_req,'totmass_req','requested total mass in sphere',iunit)
  call write_inopt(pmass,'pmass','particle mass',iunit)
  call write_inopt(r_sphere,'r_sphere','radius of sphere',iunit)
@@ -492,6 +521,20 @@ subroutine write_setupfile(filename)
  call write_inopt(isotherm,'isotherm','use isothermal eos',iunit)
  call write_inopt(barotropic,'barotropic','use barotropic eos',iunit)
  call write_inopt(add_yso_heating,'add_yso_heating','include heating from YSOs',iunit)
+
+ if (BE_sphere) then 
+    call write_inopt(iBEparam,'iBE_options','The set of parameters to define the BE sphere',iunit)
+    if (iBEparam==1 .or. iBEparam==2 .or. iBEparam==3) &
+       call write_inopt(BErho_cen,'BErho_cen','central density of the BE sphere [code units]',iunit)
+    if (iBEparam==1 .or. iBEparam==4 .or. iBEparam==6) &
+       call write_inopt(BErad_phys,'BErad_phys','physical radius of the BE sphere [code units]',iunit)
+    if (iBEparam==2 .or. iBEparam==4 .or. iBEparam==5) &
+       call write_inopt(BErad_norm,'BErad_norm','normalised radius of the BE sphere',iunit)
+    if (iBEparam==3 .or. iBEparam==5 .or. iBEparam==6) &
+       call write_inopt(BEmass,'BEmass','mass radius of the BE sphere [code units]',iunit)
+    if (iBEparam==4 .or. iBEparam==5)                  &
+       call write_inopt(BEfac,'BEfac','over-density factor of the BE sphere [code units]',iunit)
+ endif 
 
  close(iunit)
 
@@ -515,6 +558,7 @@ subroutine read_setupfile(filename,ierr)
  print "(a)",' reading setup options from '//trim(filename)
  call open_db_from_file(db,filename,iunit,ierr)
 
+ call read_inopt(BE_sphere,'BE_sphere',db,ierr)
  call read_inopt(totmass_req,'totmass_req',db,ierr)
  call read_inopt(pmass,'pmass',db,ierr)
  call read_inopt(r_sphere,'r_sphere',db,ierr)
@@ -528,6 +572,15 @@ subroutine read_setupfile(filename,ierr)
  call read_inopt(isotherm,'isotherm',db,ierr)
  call read_inopt(barotropic,'barotropic',db,ierr)
  call read_inopt(add_yso_heating,'add_yso_heating',db,ierr)
+
+ if (BE_sphere) then 
+    call read_inopt(iBEparam,'iBE_options',db,ierr)
+    if (iBEparam==1 .or. iBEparam==2 .or. iBEparam==3) call read_inopt(BErho_cen,'BErho_cen',db,ierr)
+    if (iBEparam==1 .or. iBEparam==4 .or. iBEparam==6) call read_inopt(BErad_phys,'BErad_phys',db,ierr)
+    if (iBEparam==2 .or. iBEparam==4 .or. iBEparam==5) call read_inopt(BErad_norm,'BErad_norm',db,ierr)
+    if (iBEparam==3 .or. iBEparam==5 .or. iBEparam==6) call read_inopt(BEmass,'BEmass',db,ierr)
+    if (iBEparam==4 .or. iBEparam==5)                  call read_inopt(BEfac,'BEfac',db,ierr)
+ endif 
 
  call close_db(db)
 
