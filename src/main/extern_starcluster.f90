@@ -23,8 +23,8 @@ module extern_starcluster
 !
  implicit none
 
- real,    public :: Rcore  = 1.5
- real,    public :: Mclust = 5e3
+ real,    public :: Rcore  = 0  !1.5
+ real,    public :: Mclust = 0  !5e3
 
  real,    public :: dMfrac = 5.d-3
 

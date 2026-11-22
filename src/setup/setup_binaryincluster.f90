@@ -73,6 +73,7 @@ subroutine setpart(id,npart,npartoftype,xyzh,massoftype,vxyzu,polyk,gamma,hfact,
  use velfield,     only:set_velfield_from_cubes
  use datafiles,    only:find_phantom_datafile
  use random,       only:ran2
+ use kdtree,       only:tree_accuracy
  use rho_profile,  only:rho_bonnorebert
  integer,           intent(in)    :: id
  integer,           intent(inout) :: npart
@@ -169,7 +170,7 @@ subroutine setpart(id,npart,npartoftype,xyzh,massoftype,vxyzu,polyk,gamma,hfact,
                          iBE,iBElast,rtab,rhotab,ierr)
     central_density = BErho_cen
     r_sphere        = BErad_phys
-    call set_sphere('closepacked',id,master,0.,r_sphere,psep,hfact_default,npart,xyzh, &
+    call set_sphere('random',id,master,0.,r_sphere,psep,hfact_default,npart,xyzh, &
                     rhotab=rhotab(1:iBElast),rtab=rtab(1:iBElast),nptot=npart_total, &
                     exactN=.true.,np_requested=npart_req,mask=i_belong)
     deallocate(rtab,rhotab)
@@ -340,13 +341,14 @@ endif
  if (.not.inexists) then
     tmax      = 1.5*t_ff   ! Miyawaki+ 2026; beyond which dispersed by stellar rad
     dtmax     = 1.d-4*t_ff
-    nout      = 10
+    nout      = 100
     nfulldump = 1
     nmaxdumps = 1000
     dtwallmax = -1   ! s
     iverbose  = 1
 
-    iexternalforce = 0  ! cluster potential 17
+    iexternalforce = 17  ! cluster potential (effectively off)
+    tree_accuracy  = 0.2 
 
     !-- Dynamically create new sinks during runtime (allow star formation)
     if (make_sinks) then 
