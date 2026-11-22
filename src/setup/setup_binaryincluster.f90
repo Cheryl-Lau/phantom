@@ -111,8 +111,8 @@ subroutine setpart(id,npart,npartoftype,xyzh,massoftype,vxyzu,polyk,gamma,hfact,
 
  !--Default values for the input params 
  BE_sphere        = .true. 
- totmass_req      = 900.0        ! total mass of gaseous sphere in Msun
- pmass            = 1d-3         ! particle mass in Msun
+ totmass_req      = 500.0        ! total mass of gaseous sphere in Msun
+ pmass            = 1d-4         ! particle mass in Msun
  r_sphere         = 0.5          ! radius of sphere in pc
  mach             = 5.           ! turbulence mach number
  angvel_cgs       = 2.5d-13      ! sphere rotation angular velocity in rad/s
@@ -170,7 +170,7 @@ subroutine setpart(id,npart,npartoftype,xyzh,massoftype,vxyzu,polyk,gamma,hfact,
                          iBE,iBElast,rtab,rhotab,ierr)
     central_density = BErho_cen
     r_sphere        = BErad_phys
-    call set_sphere('random',id,master,0.,r_sphere,psep,hfact_default,npart,xyzh, &
+    call set_sphere('closepacked',id,master,0.,r_sphere,psep,hfact_default,npart,xyzh, &
                     rhotab=rhotab(1:iBElast),rtab=rtab(1:iBElast),nptot=npart_total, &
                     exactN=.true.,np_requested=npart_req,mask=i_belong)
     deallocate(rtab,rhotab)
