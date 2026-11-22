@@ -112,7 +112,7 @@ subroutine setpart(id,npart,npartoftype,xyzh,massoftype,vxyzu,polyk,gamma,hfact,
  !--Default values for the input params 
  BE_sphere        = .true. 
  totmass_req      = 500.0        ! total mass of gaseous sphere in Msun
- pmass            = 1d-4         ! particle mass in Msun
+ pmass            = 5d-4         ! particle mass in Msun
  r_sphere         = 0.5          ! radius of sphere in pc
  mach             = 5.           ! turbulence mach number
  angvel_cgs       = 2.5d-13      ! sphere rotation angular velocity in rad/s
@@ -341,14 +341,14 @@ endif
  if (.not.inexists) then
     tmax      = 1.5*t_ff   ! Miyawaki+ 2026; beyond which dispersed by stellar rad
     dtmax     = 1.d-4*t_ff
-    nout      = 100
+    nout      = 10
     nfulldump = 1
     nmaxdumps = 1000
     dtwallmax = -1   ! s
     iverbose  = 1
 
     iexternalforce = 17  ! cluster potential (effectively off)
-    tree_accuracy  = 0.2 
+    tree_accuracy  = 0.5
 
     !-- Dynamically create new sinks during runtime (allow star formation)
     if (make_sinks) then 
