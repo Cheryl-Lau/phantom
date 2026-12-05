@@ -112,10 +112,10 @@ subroutine setpart(id,npart,npartoftype,xyzh,massoftype,vxyzu,polyk,gamma,hfact,
  !--Default values for the input params 
  BE_sphere        = .true. 
  totmass_req      = 500.0        ! total mass of gaseous sphere in Msun
- pmass            = 5d-4         ! particle mass in Msun
+ pmass            = 1d-4         ! particle mass in Msun
  r_sphere         = 0.5          ! radius of sphere in pc
- mach             = 5.           ! turbulence mach number
- angvel_cgs       = 2.5d-13      ! sphere rotation angular velocity in rad/s
+ mach             = 12.          ! turbulence mach number
+ angvel_cgs       = 4.0d-13      ! sphere rotation angular velocity in rad/s
  cs_cgs           = 1.86d4       ! sound speed in sphere in cm/s; 1.86e4 for 10 K, assuming mu = 2.381 & gamma = 1
  nptmass_clust    = 0            ! initial number of sinks in the cluster
  binary_cen_sink  = .false.      ! option to set the central sink as a binary
@@ -341,7 +341,7 @@ endif
  if (.not.inexists) then
     tmax      = 1.5*t_ff   ! Miyawaki+ 2026; beyond which dispersed by stellar rad
     dtmax     = 1.d-4*t_ff
-    nout      = 10
+    nout      = 100
     nfulldump = 1
     nmaxdumps = 1000
     dtwallmax = -1   ! s
@@ -353,14 +353,14 @@ endif
     !-- Dynamically create new sinks during runtime (allow star formation)
     if (make_sinks) then 
        icreate_sinks    = 1
-       rho_crit_cgs     = 1.d-5   !1e-12
+       rho_crit_cgs     = 1.d-10   !1e-12
        rho_crit         = rho_crit_cgs/unit_density
        h_acc            = 2.d0*hfact_default*(pmass/rho_crit)**(1.d0/3.d0)
        r_crit           = 2.0001d0*h_acc
        h_soft_sinkgas   = h_acc
        h_soft_sinksink  = h_acc
-       r_merge_cond     = 1.d-2*h_acc
-       r_merge_uncond   = 1.d-3*h_acc
+       r_merge_cond     = 2.0001d0*h_acc
+       r_merge_uncond   = 2.0001d0*h_acc
     else 
        icreate_sinks    = 0
     endif 
@@ -379,7 +379,7 @@ endif
  ekin_tan  = 0. 
  ekin_rot  = 0. 
  ekin_oprot = 0. 
- rcol      = 0.3
+ rcol      = 0.7
  r2col     = rcol*rcol 
  colmass   = 0. 
 

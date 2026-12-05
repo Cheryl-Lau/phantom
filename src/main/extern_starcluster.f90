@@ -179,6 +179,8 @@ subroutine update_potential(time)
  real    :: alpha_lowthresh = 0.8
  logical :: check_now,recalc_potential
 
+ call compute_energies_incore(ekin,etherm,epot)  !--testing 
+
  check_now = .false. 
  if (mod(icall,update_pot_freq) == 0) check_now = .true. 
 
@@ -296,8 +298,112 @@ subroutine compute_energies(ekin,etherm,epot)
  if (nptmass > 1) then 
     epot = epot + epot_sinksink
  endif 
-
+ 
 end subroutine compute_energies 
+
+
+!
+! Compute (rotational) kinetic, thermal, potential energy within a given radius 
+!
+subroutine compute_energies_incore(ekin,etherm,epot)
+ use dim,    only:maxvxyzu,gravity
+ use part,   only:npart,xyzh,vxyzu,massoftype,igas,poten,nptmass,xyzmh_ptmass
+ use part,   only:epot_sinksink,isdead_or_accreted
+ real,   intent(out) :: ekin,etherm,epot 
+ integer :: ip 
+ real    :: maxradius = 0.07  ! code units
+ real    :: pmass,xi,yi,zi,ri(3),r2i,hi,vxi,vyi,vzi,v2i,fxi,fyi,fzi,phi,ekin_rot,ekin_oprot
+ real    :: ekin_sinks,epot_sinks,ekin_turb,maxradius2
+ real    :: vi(3),vroti(3),vrotxi,vrotyi,vrotzi
+ real    :: vradi(3),vradxi,vradyi,vradzi
+ real    :: tan_vec(3),tan_uvec(3),tan2i,vtan
+
+ pmass = massoftype(igas)
+
+ ekin = 0.d0 
+ ekin_rot = 0.d0
+ ekin_oprot = 0.d0 
+ etherm = 0.d0 
+ epot = 0.d0
+ ekin_turb = 0.d0
+
+ maxradius2 = maxradius**2
+
+ do ip = 1,npart
+    if (.not.isdead_or_accreted(xyzh(4,ip))) then 
+       xi  = xyzh(1,ip)
+       yi  = xyzh(2,ip)
+       zi  = xyzh(3,ip)
+       hi  = xyzh(4,ip)
+       r2i = xi*xi + yi*yi + zi*zi
+       ri  = (/ xi,yi,zi /)
+
+       in_core: if (r2i < maxradius2) then 
+          !--Kinetic energy 
+          vxi = vxyzu(1,ip)
+          vyi = vxyzu(2,ip)
+          vzi = vxyzu(3,ip)
+          vi  = (/ vxi, vyi, vzi /) 
+          v2i = vxi*vxi + vyi*vyi + vzi*vzi
+          ekin = ekin + 5.d-1*pmass*v2i
+
+          !--Turbulent kinetic energy 
+          vradxi = (dot_product(vi,ri)/r2i)*xi
+          vradyi = (dot_product(vi,ri)/r2i)*yi
+          vradzi = (dot_product(vi,ri)/r2i)*zi
+          vradi  = (/ vradxi, vradyi, vradzi /)
+          ekin_turb = ekin_turb + 5.d-1*pmass*dot_product(vradi,vradi)
+
+          !--Rotatinal kinetic energy 
+          tan_vec = (/ -yi, xi, 0.d0 /)
+          tan2i   = yi*yi + xi*xi 
+          tan_uvec = tan_vec / sqrt(tan2i) 
+          vtan   = dot_product(vi,tan_uvec)
+          vrotxi = (dot_product(vi,tan_vec)/tan2i)*tan_vec(1)
+          vrotyi = (dot_product(vi,tan_vec)/tan2i)*tan_vec(2)
+          vrotzi = (dot_product(vi,tan_vec)/tan2i)*tan_vec(3)
+          vroti  = (/ vrotxi, vrotyi, vrotzi /) 
+          if (vtan > 0.) then 
+             ekin_rot   = ekin_rot  + 5.d-1*pmass*dot_product(vroti,vroti)  ! in direction of rotation
+          else 
+             ekin_oprot = ekin_oprot  + 5.d-1*pmass*dot_product(vroti,vroti)  ! in opposite direction of rotation
+          endif 
+
+          !--Thermal energy 
+          if (maxvxyzu >= 4) etherm = etherm + vxyzu(4,ip)*pmass 
+
+          !--Potential energy 
+          epot = epot + phi*pmass 
+          if (gravity) then 
+             epot = epot + poten(ip)
+          endif 
+          if (nptmass > 0) then
+             call get_accel_from_sinks(xi,yi,zi,hi,epot_sinks)
+             epot = epot + pmass*epot_sinks 
+          endif
+          
+       endif in_core 
+    endif 
+ enddo 
+
+  !--Kinetic energy of sinks 
+ if (nptmass > 0) then 
+    call get_ekin_of_sinks(ekin_sinks)
+    ekin = ekin + ekin_sinks 
+ endif 
+
+ !--Potential energy of sinks 
+ if (nptmass > 1) then 
+    epot = epot + epot_sinksink
+ endif 
+ 
+ ekin_rot = ekin_rot - ekin_turb
+ ekin_rot = max(ekin_rot,0.d0)
+
+ print*,'IN CORE ekin; ekin_rot; etherm; epot; beta: ', ekin, ekin_rot, etherm, epot, ekin_rot/abs(epot)
+
+end subroutine compute_energies_incore 
+
 
 !
 ! Kinetic energy of sinks 
