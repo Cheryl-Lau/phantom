@@ -11,8 +11,8 @@ module photoionize_cmi
 ! This module contains all the subroutines necessary for doing photoionization
 ! using the Monte Carlo Radiative Transfer code CMacIonize.
 !
-! Brief instructions on how to compile Phantom with CMacIonize can be found on 
-! https://github.com/Cheryl-Lau/phantom/blob/master/phantom_cmi_compilation_instructions.txt
+! Instructions on how to compile Phantom with CMacIonize can be found on 
+! https://cheryl-lau.github.io/rhd_coupling.html
 ! Note that the compilation method may vary on different machines, especially the ld flags. 
 !
 !
@@ -84,15 +84,15 @@ module photoionize_cmi
  logical, public :: inject_rad = .true.  ! switch on/off radiation for testing
 
  ! Position of sources emitting radiation at current time
- integer, public, parameter :: maxphotosrc = 10
+ integer, public, parameter :: maxphotosrc = 50
  integer, public :: nphotosrc                      !- Current number of sources
  real   , public :: xyz_photosrc(3,maxphotosrc)    !- Locations of current sources [code units]
 
  ! Using sinks as source
- logical, public :: sink_ionsrc = .false.
- logical, public :: one_sink_ionsrc = .true.       !- Set a specific sink to be the source
+ logical, public :: sink_ionsrc = .true.
+ logical, public :: one_sink_ionsrc = .false.      !- Set a specific sink to be the source
  integer, public :: isink_ionsrc = 5               !- Index of this sink
- real,    public :: masscrit_ionize_cgs = 1.989E34 ! 10 M_sun
+ real,    public :: masscrit_ionize_cgs = 1.591E34 ! 8 M_sun
  logical, public :: sink_as_cluster = .false.  
  !- or
  ! Manually set location, starting/ending time and ionizing photon flux [cgs units] of sources
@@ -117,7 +117,7 @@ module photoionize_cmi
  real,    public :: rcut_opennode_cgs = 1.2E18   ! 0.4 pc
  real,    public :: rcut_leafpart_cgs = 9.3E17   ! 0.3 pc
  real,    public :: delta_rcut_cgs    = 3.1E16   ! 0.01 pc
- real,    public :: nHlimit_fac       = 100      ! ionization front resolution; recommend 60-100
+ real,    public :: nHlimit_fac       = 50       ! ionization front resolution; recommend 60-100
  real,    public :: min_nodesize_toflag = 1E-5   ! min node size as a fraction of root node
  logical, public :: auto_opennode = .true.
  logical, public :: auto_tree_acc = .false.
@@ -128,7 +128,7 @@ module photoionize_cmi
 
  ! Options for modifying the voronoi grid to merge the smallest cells (to avoid segfault; use with caution)
  logical, public :: limit_voronoi = .true.
- real,    public :: hlimit_fac    = 1E-3    ! threshold in h to merge 
+ real,    public :: hlimit_fac    = 1E-2    ! threshold in h to merge 
  real,    public :: extradist_fac = 2.0     ! merging distance factor (>= 1.)
 
  ! Options for heating/cooling
@@ -595,12 +595,10 @@ real function get_ionflux_star(mass_star)
     mass_star_cgs = mass_star*umass
     mass_star_solarm = mass_star_cgs/solarm 
 
-!    print*,'mass of ionizing star',mass_star_solarm
     get_ionflux_star = 10**(48.1 + 0.02*(mass_star_solarm - 20.d0))
+    print*,mass_star_solarm,get_ionflux_star
 
-!    print*,'forcefully set flux to 1E51'
-!   get_ionflux_star = 1E51 ! testing 
-   if (force_large_Q) get_ionflux_star = 1E51
+    if (force_large_Q) get_ionflux_star = 1E51
 
    ! if (mass_star_cgs > 3.65E34) then
    !    get_ionflux_star = 10**(2.817*log10(mass_star_cgs) - 49.561)

@@ -393,12 +393,14 @@ subroutine setpart(id,npart,npartoftype,xyzh,massoftype,vxyzu,polyk,gamma,hfact,
     !
     if (make_sinks) then
        icreate_sinks    = 1
-       h_acc            = 100.*au/udist
-       r_crit           = 2.*h_acc
        rho_crit_cgs     = 1.d-15 
        rho_crit         = rho_crit_cgs/unit_density
+       h_acc            = 2.d0*hfact_default*(massoftype(igas)/rho_crit)**(1.d0/3.d0)
+       r_crit           = 2.0001d0*h_acc
        h_soft_sinkgas   = h_acc
        h_soft_sinksink  = 0.d0
+       r_merge_cond     = 2.d0*h_acc
+       r_merge_uncond   = 1.d0*h_acc
     else
        icreate_sinks = 0
     endif
@@ -414,11 +416,11 @@ subroutine setpart(id,npart,npartoftype,xyzh,massoftype,vxyzu,polyk,gamma,hfact,
     treat_Rtype_phase = .true.
 
     photoionize_tree  = .true.
-    tree_accuracy_cmi = 0.2
-    nHlimit_fac       = 100.
-    rcut_opennode_cgs = 3.0*pc
-    rcut_leafpart_cgs = 1.0*pc
-    delta_rcut_cgs    = 0.5*pc
+    !tree_accuracy_cmi = 0.2
+    !nHlimit_fac       = 100.
+    !rcut_opennode_cgs = 3.0*pc
+    !rcut_leafpart_cgs = 1.0*pc
+    !delta_rcut_cgs    = 0.5*pc
 
     !
     ! Supernova settings
