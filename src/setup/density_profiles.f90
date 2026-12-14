@@ -819,8 +819,8 @@ subroutine prompt_BEparameters(iBEparam,rho_cen,rad_phys,rad_norm,mass_phys,fac,
  rho_cen   = 1.d-18 !3.8d-18
  rad_phys  = 7000.*au/udist
  rad_norm  = 2.0   ! critical: 6.45
- mass_phys = 500.*solarm/umass  !1.0*solarm/umass
- fac       = 280.    ! This might need to be removed
+ mass_phys = 200.*solarm/umass  !1.0*solarm/umass
+ fac       = 150.    ! This might need to be removed
 
  !--Ask for the values depending on iBEparam
  if (iBEparam==1 .or. iBEparam==2 .or. iBEparam==3) call prompt('Enter the central density [cgs]: ',rho_cen,0.)

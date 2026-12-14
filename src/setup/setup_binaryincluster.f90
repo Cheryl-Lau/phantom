@@ -111,7 +111,7 @@ subroutine setpart(id,npart,npartoftype,xyzh,massoftype,vxyzu,polyk,gamma,hfact,
 
  !--Default values for the input params 
  BE_sphere        = .true. 
- totmass_req      = 500.0        ! total mass of gaseous sphere in Msun
+ totmass_req      = 200.0        ! total mass of gaseous sphere in Msun
  pmass            = 1d-4         ! particle mass in Msun
  r_sphere         = 0.5          ! radius of sphere in pc
  mach             = 12.          ! turbulence mach number
