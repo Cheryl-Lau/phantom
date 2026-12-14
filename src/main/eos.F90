@@ -442,6 +442,10 @@ subroutine compute_yso_heating(xi,yi,zi,ponrhoi)
  luminscale = solarl**(-1)
  udist2    = udist**2
 
+ ! Calculate dust temp illuminated by multiple stellar sources, and assume 
+ ! gas and dust are thermally coupled 
+ ! (Urban,Evans,Doty,2009,ApJ,698,1341) 
+
  summation = 0
  do isink = 1,nptmass 
     msink = xyzmh_ptmass(4,isink)
@@ -452,7 +456,7 @@ subroutine compute_yso_heating(xi,yi,zi,ponrhoi)
        dr2   = (xi-xsink)**2 + (yi-ysink)**2 + (zi-zsink)**2 
        dr2_cgs   = dr2*udist2 
        msink_cgs = msink*umass 
-       lumin_cgs = accrete_lumin(msink_cgs)
+       lumin_cgs = accrete_lumin(msink_cgs) + star_lumin(msink_cgs) 
        summation = summation + (lumin_cgs*luminscale) / (dr2_cgs*distscale)
     endif 
  enddo 
@@ -473,33 +477,105 @@ end subroutine compute_yso_heating
 
 !
 ! Estimate YSO accretion luminosity in cgs units 
+! (Myers,2011,ApJ,743,98)
 !
-real function accrete_lumin(mass)
+real function accrete_lumin(mass_cgs)
  use physcon,  only:solarr,solarm,gg,years
- real, intent(in) :: mass 
- real  :: p,acc_eff,r_protostar,mcore_dot,tclump,Myears,mu,lumin0
+ real, intent(in) :: mass_cgs
+ real  :: p,acc_eff,r_protostar,mcore_dot,tclump,Myr,mu,lumin0
  
- Myears  = 1.d6*years 
+ Myr = 1.d6*years 
 
  p       = 1.2           ! params from fitting observed data (Myers 2011)
- acc_eff = 0.5 
+ acc_eff = 0.5           ! deviation from spherical accretion 
  r_protostar = 2.5*solarr
 
- if (mass < 10.*solarm) then
+ if (mass_cgs < 10.*solarm) then
     mcore_dot = 1.7d-6*solarm/years
-    tclump = 0.2*Myears
+    tclump = 0.2*Myr
  else
     mcore_dot = 1.d-5*solarm/years 
-    tclump = 0.36*Myears 
+    tclump = 0.36*Myr 
  endif 
 
- mu = mass / (mcore_dot * tclump)
+ mu = mass_cgs / (mcore_dot * tclump)
  lumin0 = acc_eff * gg * mcore_dot**2 * tclump / r_protostar 
 
  accrete_lumin = lumin0 * mu * (1. + mu**p)
 
 end function accrete_lumin
 
+
+!
+! Estimate stellar surface luminosity in cgs units
+! (Hosokawa,Yorke,Omukai,2010,ApJ,721,478) 
+! Piecewise-power-law function fitted to solid line in Fig.5 lower panel 
+! L(m)/Li = (m/mi)^alphai, where alphai = log(Li+1/Li)/log(mi+1/mi)
+!
+real function star_lumin(msink_cgs)
+ use io,       only:warning
+ use physcon,  only:solarl,solarm
+ real, intent(in) :: msink_cgs
+ real :: mass,massi,massip1,lumini,luminip1,logdLi,logdmi,alphai,lumin_solarl
+ 
+ mass = msink_cgs/solarm
+ if (mass > 1.d2) call warning('compute_yso_heating','sink mass is beyond 100 - stellar surface luminosity is uncertain.')
+
+ if (mass < 0.98) then
+    massi  = 0.30
+    massip1 = 0.98
+    lumini = 4.2
+    luminip1 = 6.9
+ elseif (mass < 2.02) then
+    massi  = 0.98
+    massip1 = 2.02
+    lumini = 6.9 
+    luminip1 = 6.3
+ elseif (mass < 2.20) then
+    massi  = 2.02
+    massip1 = 2.20
+    lumini = 6.3
+    luminip1 = 2.2
+ elseif (mass < 5.61) then
+    massi  = 2.20
+    massip1 = 5.61
+    lumini = 2.20
+    luminip1 = 37.7
+ elseif (mass < 5.89) then
+    massi  = 5.61
+    massip1 = 5.89
+    lumini = 37.7
+    luminip1 = 57.7
+ elseif (mass < 6.15) then
+    massi  = 5.89
+    massip1 = 6.15
+    lumini = 57.7
+    luminip1 = 10467
+ elseif (mass < 24.2) then
+    massi  = 6.15
+    massip1 = 24.2
+    lumini = 10467
+    luminip1 = 182624
+ elseif (mass < 28.27) then
+    massi  = 24.2
+    massip1 = 28.27
+    lumini = 182624
+    luminip1 = 177153
+ else
+    massi  = 28.27
+    massip1 = 78.45
+    lumini = 177153
+    luminip1 = 888139
+ endif 
+
+ logdLi = log10(luminip1/lumini)
+ logdmi = log10(massip1/massi)
+ alphai = logdLi/logdmi
+
+ lumin_solarl = lumini*(mass/massi)**alphai
+ star_lumin = lumin_solarl*solarl
+
+end function star_lumin
 
 !----------------------------------------------------------------
 !+
