@@ -408,7 +408,7 @@ subroutine setpart(id,npart,npartoftype,xyzh,massoftype,vxyzu,polyk,gamma,hfact,
     !
     ! Photoionization settings
     !
-    inject_rad = .false.
+    inject_rad = .true.
     sink_ionsrc = .true.
 
     monochrom_source  = .false.

@@ -128,7 +128,7 @@ module photoionize_cmi
 
  ! Options for modifying the voronoi grid to merge the smallest cells (to avoid segfault; use with caution)
  logical, public :: limit_voronoi = .true.
- real,    public :: hlimit_fac    = 1E-2    ! threshold in h to merge 
+ real,    public :: hlimit_fac    = 1E-3    ! threshold in h to merge 
  real,    public :: extradist_fac = 2.0     ! merging distance factor (>= 1.)
 
  ! Options for heating/cooling
@@ -582,6 +582,7 @@ end function get_lumin_star
 !
 ! Get ionizing photon flux Q [cgs units] from mass of sink particle [code units]
 ! obtained from fitting mass-flux in table 1 of Diaz-Miller et al. 1998
+! as used in Dale,Ercolano,Bonnell,2012,MNRAS,424,377-392 (Eqn. 2)
 !
 real function get_ionflux_star(mass_star)
  use physcon,   only:solarm
@@ -598,7 +599,7 @@ real function get_ionflux_star(mass_star)
     get_ionflux_star = 10**(48.1 + 0.02*(mass_star_solarm - 20.d0))
     print*,mass_star_solarm,get_ionflux_star
 
-    if (force_large_Q) get_ionflux_star = 1E51
+    if (force_large_Q) get_ionflux_star = 1E49
 
    ! if (mass_star_cgs > 3.65E34) then
    !    get_ionflux_star = 10**(2.817*log10(mass_star_cgs) - 49.561)
