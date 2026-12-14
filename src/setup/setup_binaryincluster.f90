@@ -114,8 +114,8 @@ subroutine setpart(id,npart,npartoftype,xyzh,massoftype,vxyzu,polyk,gamma,hfact,
  totmass_req      = 200.0        ! total mass of gaseous sphere in Msun
  pmass            = 1d-4         ! particle mass in Msun
  r_sphere         = 0.5          ! radius of sphere in pc
- mach             = 12.          ! turbulence mach number
- angvel_cgs       = 4.0d-13      ! sphere rotation angular velocity in rad/s
+ mach             = 8.           ! turbulence mach number
+ angvel_cgs       = 1.0d-13      ! sphere rotation angular velocity in rad/s
  cs_cgs           = 1.86d4       ! sound speed in sphere in cm/s; 1.86e4 for 10 K, assuming mu = 2.381 & gamma = 1
  nptmass_clust    = 0            ! initial number of sinks in the cluster
  binary_cen_sink  = .false.      ! option to set the central sink as a binary
