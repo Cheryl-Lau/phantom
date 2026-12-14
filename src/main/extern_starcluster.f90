@@ -310,13 +310,14 @@ subroutine compute_energies_incore(ekin,etherm,epot)
  use part,   only:npart,xyzh,vxyzu,massoftype,igas,poten,nptmass,xyzmh_ptmass
  use part,   only:epot_sinksink,isdead_or_accreted
  real,   intent(out) :: ekin,etherm,epot 
- integer :: ip 
- real    :: maxradius = 0.07  ! code units
+ integer :: ip , i, j, k
+ real    :: maxradius = 0.05  ! code units
  real    :: pmass,xi,yi,zi,ri(3),r2i,hi,vxi,vyi,vzi,v2i,fxi,fyi,fzi,phi,ekin_rot,ekin_oprot
  real    :: ekin_sinks,epot_sinks,ekin_turb,maxradius2
  real    :: vi(3),vroti(3),vrotxi,vrotyi,vrotzi
  real    :: vradi(3),vradxi,vradyi,vradzi
  real    :: tan_vec(3),tan_uvec(3),tan2i,vtan
+ real    :: L(3),Inertia(3,3),m,mtot,r2,A(3,4),factor,tempo,omega(3)
 
  pmass = massoftype(igas)
 
@@ -326,6 +327,8 @@ subroutine compute_energies_incore(ekin,etherm,epot)
  etherm = 0.d0 
  epot = 0.d0
  ekin_turb = 0.d0
+ L = 0.d0
+ Inertia = 0.d0
 
  maxradius2 = maxradius**2
 
@@ -347,7 +350,7 @@ subroutine compute_energies_incore(ekin,etherm,epot)
           v2i = vxi*vxi + vyi*vyi + vzi*vzi
           ekin = ekin + 5.d-1*pmass*v2i
 
-          !--Turbulent kinetic energy 
+          !--Radial kinetic energy 
           vradxi = (dot_product(vi,ri)/r2i)*xi
           vradyi = (dot_product(vi,ri)/r2i)*yi
           vradzi = (dot_product(vi,ri)/r2i)*zi
@@ -368,6 +371,19 @@ subroutine compute_energies_incore(ekin,etherm,epot)
           else 
              ekin_oprot = ekin_oprot  + 5.d-1*pmass*dot_product(vroti,vroti)  ! in opposite direction of rotation
           endif 
+
+          !--Angular momentum
+          L(1) = L(1) + pmass*(yi*vzi - zi*vyi)
+          L(2) = L(2) + pmass*(zi*vxi - xi*vzi)
+          L(3) = L(3) + pmass*(xi*vyi - yi*vxi)
+
+          !--Moment of inertia tensor
+          Inertia(1,1) = Inertia(1,1) + pmass*(yi*yi + zi*zi)
+          Inertia(2,2) = Inertia(2,2) + pmass*(xi*xi + zi*zi)
+          Inertia(3,3) = Inertia(3,3) + pmass*(xi*xi + yi*yi)
+          Inertia(1,2) = Inertia(1,2) - pmass*xi*yi
+          Inertia(1,3) = Inertia(1,3) - pmass*xi*zi
+          Inertia(2,3) = Inertia(2,3) - pmass*yi*zi
 
           !--Thermal energy 
           if (maxvxyzu >= 4) etherm = etherm + vxyzu(4,ip)*pmass 
@@ -396,9 +412,45 @@ subroutine compute_energies_incore(ekin,etherm,epot)
  if (nptmass > 1) then 
     epot = epot + epot_sinksink
  endif 
- 
- ekin_rot = ekin_rot - ekin_turb
- ekin_rot = max(ekin_rot,0.d0)
+
+ !--Symmetric tensor
+ Inertia(2,1) = Inertia(1,2)
+ Inertia(3,1) = Inertia(1,3)
+ Inertia(3,2) = Inertia(2,3)
+
+ !--Solve I * omega = L with Gaussian elimination
+ A(:,1:3) = Inertia
+ A(:,4) = L
+
+  do k = 1, 3
+     j = k
+     do i = k+1, 3
+        if (abs(A(i,k)) > abs(A(j,k))) j = i
+     enddo
+     if (abs(A(j,k)) < 1.d-30) then
+        ekin_rot = 0.d0
+        omega = 0.d0
+        return
+     endif
+     if (j /= k) then
+        do i = 1, 4
+           tempo = A(k,i)
+           A(k,i) = A(j,i)
+           A(j,i) = tempo
+        end do
+     endif
+     do i = k+1, 3
+        factor = A(i,k)/A(k,k)
+        A(i,k:4) = A(i,k:4) - factor*A(k,k:4)
+     enddo
+  enddo
+
+  omega = 0.d0
+  do i = 3, 1, -1
+     omega(i) = (A(i,4) - sum(A(i,i+1:3)*omega(i+1:3))) / A(i,i)
+  enddo
+   
+  ekin_rot = 5.d-1 * dot_product(omega,L)
 
  print*,'IN CORE ekin; ekin_rot; etherm; epot; beta: ', ekin, ekin_rot, etherm, epot, ekin_rot/abs(epot)
 
