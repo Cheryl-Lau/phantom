@@ -437,16 +437,20 @@ subroutine compute_yso_heating(xi,yi,zi,ponrhoi)
  real    :: k_beta,beta,temp,ponrhoi_heated,ponrhoi_heated_cgs
  real    :: dr2,dr2_cgs,distscale,luminscale,udist2,unit_ponrho
  real    :: summation,xsink,ysink,zsink,msink,msink_cgs,lumin_cgs
+ real    :: luminonr2,luminonr2max
  
  distscale = (1.d3*au)**(-2)
  luminscale = solarl**(-1)
  udist2    = udist**2
 
- ! Calculate dust temp illuminated by multiple stellar sources, and assume 
- ! gas and dust are thermally coupled 
- ! (Urban,Evans,Doty,2009,ApJ,698,1341) 
+ ! Calculate dust temp illuminated by stellar UV->dust-processed IR (low optical depth)
+ ! from multiple stellar sources.
+ ! (Urban,Evans,Doty,2009,ApJ,698,1341 Section 2.1.1 and 2.1.2) 
+ ! Assume gas and dust are thermally coupled.
 
  summation = 0
+ luminonr2max = tiny(luminonr2max)
+
  do isink = 1,nptmass 
     msink = xyzmh_ptmass(4,isink)
     if (msink > 0.) then 
@@ -457,12 +461,23 @@ subroutine compute_yso_heating(xi,yi,zi,ponrhoi)
        dr2_cgs   = dr2*udist2 
        msink_cgs = msink*umass 
        lumin_cgs = accrete_lumin(msink_cgs) + star_lumin(msink_cgs) 
-       summation = summation + (lumin_cgs*luminscale) / (dr2_cgs*distscale)
-    endif 
- enddo 
+       luminonr2 = (lumin_cgs*luminscale) / (dr2_cgs*distscale)
+       summation = summation + luminonr2
 
- k_beta = 34. 
- beta   = 1.      ! dense cores 
+       luminonr2max = max(luminonr2,luminonr2max)
+    endif 
+ enddo  
+
+ ! Determine which regime in the temp profile to use according to the 
+ ! largest L/r2 amongst all sources, which likely dominates the contribution
+ if (log10(luminonr2max) < 5.5) then 
+    k_beta = 28.7 
+    beta   = 1.66
+ else 
+    k_beta = 14.0 
+    beta   = 0.0
+ endif 
+
  temp   = k_beta * summation**(1./(4.+beta))
 
  ! convert to P/rho 
